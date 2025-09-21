@@ -1649,13 +1649,12 @@ function renderAdminResults() {
                             ${kalaprathipa.length > 0 ? `
                                 <div class="space-y-2">
                                     ${kalaprathipa.map(achiever => `
-                                        <div class="font-medium text-gray-900">${achiever.name} - ${achiever.marks} marks</div>
-                                        <div class="text-sm text-gray-600">${achiever.team} • ${achiever.points} points</div>
+                                        <div class="font-medium text-gray-900">${achiever.name} - ${achiever.points} total points</div>
+                                        <div class="text-sm text-gray-600">${achiever.team} • ${achiever.competitions} stage competitions</div>
                                     `).join('')}
                                 </div>
-                            ` : `
-                                <div class="text-gray-500 italic">No results available</div>
-                            `}
+                                ` : `<div class="text-gray-500 italic">No results available</div>`
+                                }
                         </div>
                         <div class="bg-white p-4 rounded-lg shadow-sm border-l-4 border-green-500">
                             <h4 class="font-medium text-green-600 mb-2 flex items-center">
@@ -1666,13 +1665,12 @@ function renderAdminResults() {
                             ${sargaprathipa.length > 0 ? `
                                 <div class="space-y-2">
                                     ${sargaprathipa.map(achiever => `
-                                        <div class="font-medium text-gray-900">${achiever.name} - ${achiever.marks} marks</div>
-                                        <div class="text-sm text-gray-600">${achiever.team} • ${achiever.points} points</div>
+                                        <div class="font-medium text-gray-900">${achiever.name} - ${achiever.points} total points</div>
+                                        <div class="text-sm text-gray-600">${achiever.team} • ${achiever.competitions} non-stage competitions</div>
                                     `).join('')}
                                 </div>
-                            ` : `
-                                <div class="text-gray-500 italic">No results available</div>
-                            `}
+                                ` : `<div class="text-gray-500 italic">No results available</div>`
+                                }
                         </div>
                     </div>
                 </div>
@@ -1875,46 +1873,116 @@ function calculateTeamPoints(teamId) {
     return points;
 }
 
+// ✅ CORRECTED: Kalaprathipa - SUM of ALL stage competition points per participant
 function calculateKalaprathipa() {
-    // Find all individuals with TOP POINTS (not marks) in stage competitions
+    // Get all stage competitions (excluding general category)
+    const stageCompetitions = adminAllCompetitions.filter(comp => 
+        comp.is_stage && 
+        !comp.is_group && 
+        comp.categories?.name?.toLowerCase() !== 'general'
+    );
+    
+    if (stageCompetitions.length === 0) return [];
+    
+    const stageCompIds = stageCompetitions.map(c => c.id);
+    
+    // Get all individual results from stage competitions (excluding general category)
     const stageResults = adminAllResults.filter(result => 
-        result.competitions?.is_stage && !result.competitions?.is_group
+        stageCompIds.includes(result.competition_id)
     );
     
     if (stageResults.length === 0) return [];
 
-    // Sort by POINTS (not marks) - highest first
-    const maxPoints = Math.max(...stageResults.map(r => r.points || 0));
-    const topAchievers = stageResults.filter(result => (result.points || 0) === maxPoints);
+    // Calculate total points per participant across ALL stage competitions
+    const participantTotals = {};
+    
+    stageResults.forEach(result => {
+        const participantId = result.participant_id;
+        if (!participantTotals[participantId]) {
+            participantTotals[participantId] = {
+                participantId,
+                name: result.participants?.name,
+                team: result.participants?.teams?.name,
+                totalPoints: 0,
+                competitionCount: 0
+            };
+        }
+        participantTotals[participantId].totalPoints += (result.points || 0);
+        participantTotals[participantId].competitionCount += 1;
+    });
 
-    return topAchievers.map(result => ({
-        name: result.participants?.name,
-        team: result.participants?.teams?.name,
-        marks: result.marks,
-        points: result.points // This is the total points (common + position)
-    }));
+    // Find the maximum total points
+    const allTotals = Object.values(participantTotals);
+    if (allTotals.length === 0) return [];
+    
+    const maxTotalPoints = Math.max(...allTotals.map(p => p.totalPoints));
+    
+    // Return all participants with the maximum total points
+    return allTotals
+        .filter(p => p.totalPoints === maxTotalPoints)
+        .map(p => ({
+            name: p.name,
+            team: p.team,
+            points: p.totalPoints,
+            competitions: p.competitionCount
+        }));
 }
 
-
+// ✅ CORRECTED: Sargaprathipa - SUM of ALL non-stage competition points per participant  
 function calculateSargaprathipa() {
-    // Find all individuals with TOP POINTS (not marks) in non-stage competitions
+    // Get all non-stage competitions (excluding general category)
+    const nonStageCompetitions = adminAllCompetitions.filter(comp => 
+        !comp.is_stage && 
+        !comp.is_group && 
+        comp.categories?.name?.toLowerCase() !== 'general'
+    );
+    
+    if (nonStageCompetitions.length === 0) return [];
+    
+    const nonStageCompIds = nonStageCompetitions.map(c => c.id);
+    
+    // Get all individual results from non-stage competitions (excluding general category)
     const nonStageResults = adminAllResults.filter(result => 
-        !result.competitions?.is_stage && !result.competitions?.is_group
+        nonStageCompIds.includes(result.competition_id)
     );
     
     if (nonStageResults.length === 0) return [];
 
-    // Sort by POINTS (not marks) - highest first
-    const maxPoints = Math.max(...nonStageResults.map(r => r.points || 0));
-    const topAchievers = nonStageResults.filter(result => (result.points || 0) === maxPoints);
+    // Calculate total points per participant across ALL non-stage competitions
+    const participantTotals = {};
+    
+    nonStageResults.forEach(result => {
+        const participantId = result.participant_id;
+        if (!participantTotals[participantId]) {
+            participantTotals[participantId] = {
+                participantId,
+                name: result.participants?.name,
+                team: result.participants?.teams?.name,
+                totalPoints: 0,
+                competitionCount: 0
+            };
+        }
+        participantTotals[participantId].totalPoints += (result.points || 0);
+        participantTotals[participantId].competitionCount += 1;
+    });
 
-    return topAchievers.map(result => ({
-        name: result.participants?.name,
-        team: result.participants?.teams?.name,
-        marks: result.marks,
-        points: result.points // This is the total points (common + position)
-    }));
+    // Find the maximum total points
+    const allTotals = Object.values(participantTotals);
+    if (allTotals.length === 0) return [];
+    
+    const maxTotalPoints = Math.max(...allTotals.map(p => p.totalPoints));
+    
+    // Return all participants with the maximum total points
+    return allTotals
+        .filter(p => p.totalPoints === maxTotalPoints)
+        .map(p => ({
+            name: p.name,
+            team: p.team,
+            points: p.totalPoints,
+            competitions: p.competitionCount
+        }));
 }
+
 
 
 // Dense ranking function to fix position gaps
